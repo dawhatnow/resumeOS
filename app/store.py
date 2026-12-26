@@ -1,5 +1,6 @@
 import os
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -31,6 +32,16 @@ class ProfileStore:
         with self._path.open("w") as f:
             yaml.safe_dump(asdict(profile), f, sort_keys=False, allow_unicode=True)
         return self._path
+
+    def reset(self) -> Path:
+        """Clear the warehouse by moving profile.yaml aside; returns the backup path."""
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = self._path.with_name(f"{self._path.stem}.{stamp}.bak.yaml")
+        n = 2
+        while backup.exists():
+            backup = self._path.with_name(f"{self._path.stem}.{stamp}-{n}.bak.yaml")
+            n += 1
+        return self._path.rename(backup)
 
     def load(self) -> Profile:
         if not self.exists():

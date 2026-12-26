@@ -13,10 +13,12 @@ from rich.text import Text
 
 from app.guard import TruthGuard
 from app.models import PlannedPick, Profile, ResumePlan
+from app.planning.selector import choose_bullets
 from app.term import ask, console, esc, say, show
 
 HELP = [
     ("Enter / pdf", "approve and build the PDF"),
+    ("pdf!", "build without stopping on proofreading issues"),
     ("exp.2.3", "toggle that bullet on/off"),
     ("edit exp.2.3", "rewrite a bullet (truth-checked)"),
     ("rewrite", "AI-tailor all bullets on the resume to the job (truth-checked)"),
@@ -24,6 +26,7 @@ HELP = [
     ("reset exp.2.3 / reset all", "back to the original wording"),
     ("up exp.2.3", "move a bullet up"),
     ("add proj.3 / drop exp.4", "add or remove a job/project"),
+    ("awards", "show or hide the Achievements section"),
     ("check", "proofread the bullets on the resume (typos, grammar, style)"),
     ("style", "theme, accent colour, section order (remembered)"),
     ("preview", "build the PDF now and open it"),
@@ -68,7 +71,7 @@ class PlanReviewer:
             raw = self._prompt("review", default="pdf").strip()
             cmd, _, arg = raw.partition(" ")
             cmd, arg = cmd.lower(), arg.strip()
-            if cmd in {"", "pdf", "done", "approve", "ok", "y"}:
+            if cmd in {"", "pdf", "pdf!", "done", "approve", "ok", "y"}:
                 if not any(p.bullet_ids for p in self._plan.selected):
                     say("[yellow]Nothing selected. Add an item first.[/]")
                     continue
@@ -92,6 +95,11 @@ class PlanReviewer:
             if cmd == "check":
                 if self._check() is None:
                     say("[yellow]Proofreading isn't available here.[/]")
+                continue
+            if cmd == "awards":
+                self._plan.show_awards = not self._plan.show_awards
+                state = "on the resume" if self._plan.show_awards else "hidden"
+                say(f"[green]✓[/] Achievements section: [bold]{state}[/]")
                 continue
             if cmd in {"q", "quit", "cancel"}:
                 self._close()
@@ -153,8 +161,12 @@ class PlanReviewer:
         if self._proofreader_factory is None:
             return None
         if self._proofreader is None:
-            with spin("Starting the proofreader…"):
-                self._proofreader = self._proofreader_factory()
+            try:
+                with spin("Starting the proofreader…"):
+                    self._proofreader = self._proofreader_factory()
+            except Exception as e:  # optional step: never lose the user's review over it
+                say(f"[yellow]Skipping proofreading:[/] {esc(e)}")
+                return None
         texts = {
             bid: self._plan.edits.get(bid, self._profile.find_bullet(bid).text)
             for p in self._plan.selected
@@ -311,7 +323,7 @@ class PlanReviewer:
         if any(p.item_id == item_id for p in self._plan.selected):
             return f"[yellow]{esc(item_id)} is already on the resume.[/]"
         scores = self._plan.bullet_scores
-        best = sorted(item.bullets, key=lambda b: -scores.get(b.id, 0.0))[: self._per_item]
+        best = choose_bullets(item.bullets, self._per_item, lambda b, chosen: scores.get(b.id, 0.0))
         self._plan.selected.append(
             PlannedPick(
                 item_id=item_id,

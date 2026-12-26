@@ -1,7 +1,8 @@
 SECTION_ALIASES = {
     "summary": ("summary", "objective", "profile"),
     "experience": ("experience", "work experience", "professional experience", "employment"),
-    "projects": ("projects", "personal projects", "side projects"),
+    "projects": ("projects", "personal projects", "side projects",
+                 "open source", "open source contributions", "open source projects"),
     "skills": ("technical skills", "skills", "skills & tools", "core competencies"),
     "education": ("education",),
     "awards": (

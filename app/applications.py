@@ -23,6 +23,7 @@ import yaml
 
 from app.models import JobPosting, PlannedPick, Profile, ResumePlan
 from app.style import ResumeStyle
+from app.warehouse import similar
 
 STATUSES = ("exported", "applied", "interview", "offer", "rejected", "withdrawn")
 
@@ -99,6 +100,10 @@ class ApplicationStore:
             "coverage": plan.coverage,
             "edits": dict(plan.edits),
             "rewritten": list(plan.rewritten),
+            "show_awards": plan.show_awards,
+            # What the ids meant at the time: ids are reused after a reset or replace.
+            "titles": {i.id: i.title for i in profile.all_items() if i.id in {p.item_id for p in plan.selected}},
+            "sources": {b: src.text for b in plan.edits if (src := profile.find_bullet(b))},
             "style": asdict(style.valid()),
         })
         _dump(folder / "resume.yaml", {"data": result.data, "dropped_to_fit": list(result.dropped)})
@@ -183,16 +188,30 @@ class ApplicationStore:
             if profile.find_item(p["item_id"]) is None:
                 notes.append(f"{p['item_id']} is no longer in the warehouse; skipped")
                 continue
+            title = (raw.get("titles") or {}).get(p["item_id"])
+            if title and not similar(title, profile.find_item(p["item_id"]).title):
+                notes.append(f"{p['item_id']} is a different job/project now (was “{title}”); skipped")
+                continue
             kept = [b for b in p.get("bullet_ids", []) if profile.find_bullet(b)]
             if len(kept) < len(p.get("bullet_ids", [])):
                 notes.append(f"{p['item_id']}: {len(p['bullet_ids']) - len(kept)} bullet(s) no longer exist")
             selected.append(PlannedPick(item_id=p["item_id"], bullet_ids=kept, reason=p.get("reason", ""), score=p.get("score", 0.0)))
-        edits = {k: v for k, v in (raw.get("edits") or {}).items() if profile.find_bullet(k)}
+        sources = raw.get("sources") or {}
+        edits = {}
+        for bid, text in (raw.get("edits") or {}).items():
+            bullet = profile.find_bullet(bid)
+            if bullet is None:
+                continue
+            if bid in sources and sources[bid] != bullet.text:
+                notes.append(f"{bid}: the bullet changed in the warehouse, so its saved edit was dropped")
+                continue
+            edits[bid] = text
         plan = ResumePlan(
             selected=selected,
             excluded=[i for i in raw.get("excluded", []) if profile.find_item(i)],
             edits=edits,
             rewritten=[b for b in raw.get("rewritten", []) if b in edits],
+            show_awards=raw.get("show_awards", True),
         )
         style = ResumeStyle(**(raw.get("style") or {})).valid()
         return plan, style, notes

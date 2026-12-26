@@ -9,6 +9,20 @@ _DATE_RANGE = rf"{_DATE_TOKEN}\s*[–\-]\s*(?:Present|{_DATE_TOKEN})"
 
 EXPERIENCE_HEADER_RE = re.compile(rf"^(?P<title>.+?)\s*@\s*(?P<org>.+?)\s+(?P<dates>{_DATE_RANGE})\s*$")
 
+_MONTH_YEAR = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
+
+# "Title | Org May 2026 – Aug 2026", or a single "Dec 2026"
+PIPE_EXPERIENCE_RE = re.compile(
+    rf"^(?P<title>[^|]+?)\s+\|\s+(?P<org>.+?)[\s|]+(?P<dates>{_DATE_RANGE}|{_MONTH_YEAR})\s*$"
+)
+
+# What can trail the tech list in "Title | Python, Redis Team project GitHub"
+_PROJECT_LABEL_RE = re.compile(
+    r"[\s|·§]+(?:(?:Team|Solo|Personal|Course)\s+project|GitHub|Code|Devpost|Live|Demo|Merged|PR\s*#\d+"
+    rf"|(?P<dates>{_DATE_RANGE}|{_MONTH_YEAR}))\s*$",
+    re.I,
+)
+
 PROJECT_TECH_RE = re.compile(
     r"(?:[§#|/]\s*)?\b(?:Code|Github|GitHub|Devpost|Live|Demo)\b\s+"
     r"(?P<tech>(?:[\w+#./-]+(?:\s[\w+#./-]+)*\s*,\s*)+[\w+#./-]+(?:\s[\w+#./-]+)*)\s*$"
@@ -74,10 +88,11 @@ class ItemParser(ABC):
 
 
 class ExperienceItemParser(ItemParser):
-    """Header lines look like 'Title @ Org May 2026 – Aug 2026'."""
+    """Header lines look like 'Title @ Org May 2026 – Aug 2026' or
+    'Title | Org May 2026 – Aug 2026'."""
 
     def _parse_header(self, line: str) -> Item | None:
-        match = EXPERIENCE_HEADER_RE.match(line)
+        match = EXPERIENCE_HEADER_RE.match(line) or PIPE_EXPERIENCE_RE.match(line)
         if not match:
             return None
         return Item(
@@ -93,15 +108,31 @@ class ExperienceItemParser(ItemParser):
 
 class ProjectItemParser(ItemParser):
     """Header lines carry an inline tech list after a link label, e.g.
-    'Bin Inventory Verification Service § Code Python, PyTorch, AWS'."""
+    'Bin Inventory Verification Service § Code Python, PyTorch, AWS', or
+    before it: 'Booking Backend | Python, PostgreSQL Team project GitHub'."""
 
     def _parse_header(self, line: str) -> Item | None:
         match = PROJECT_TECH_RE.search(line)
         if not match:
-            return None
+            return self._parse_pipe_header(line)
         title = line[: match.start()].strip(" -–§#|/")
         tech = [t.strip() for t in match.group("tech").split(",") if t.strip()]
         return Item(id="", title=title, tech=tech)
+
+    def _parse_pipe_header(self, line: str) -> Item | None:
+        title, sep, rest = line.partition(" | ")
+        if not sep or line.endswith("."):
+            return None
+        dates, labelled = None, False
+        while label := _PROJECT_LABEL_RE.search(rest):
+            dates = dates or label.group("dates")
+            labelled = True
+            rest = rest[: label.start()]
+        tech = [t.strip() for t in rest.split(",")]
+        # A wrapped bullet can contain a pipe too: only short, comma-separated names count.
+        if any(not t or len(t.split()) > 3 for t in tech) or (len(tech) < 2 and not labelled):
+            return None
+        return Item(id="", title=title.strip(), dates=dates, tech=tech)
 
     def _fallback_item(self, line: str) -> Item:
         return Item(id="", title=line.strip())

@@ -84,3 +84,24 @@ def test_company_from_posting_header():
     assert _company_line(["ShyftLabs — Toronto, ON"]) == "ShyftLabs"
     assert _company_line(["Moneris | Etobicoke"]) == "Moneris"
     assert _company_line(["Source: Indeed JOBSEARCH_100022, posted 2026-09-16"]) is None
+
+
+def test_reopen_after_ids_were_reused_for_other_work(tmp_path):
+    """resume reset + import gives exp.1 to a different job: old edits must not land on it."""
+    store = ApplicationStore(tmp_path)
+    app = _save(store)
+    reused = _profile()
+    reused.experiences[0].title = "Barista"
+    plan, _, notes = store.load_plan(app, reused)
+    assert plan.selected == [] and "different job/project" in notes[0]
+
+    reworded = _profile()
+    reworded.experiences[0].bullets[1].text = "Something else entirely."
+    plan, _, notes = store.load_plan(app, reworded)
+    assert plan.edits == {} and plan.rewritten == [] and "saved edit was dropped" in notes[0]
+
+
+def test_hidden_awards_survive_reopening(tmp_path):
+    store = ApplicationStore(tmp_path)
+    app = _save(store, plan=ResumePlan(show_awards=False))
+    assert store.load_plan(app, _profile())[0].show_awards is False

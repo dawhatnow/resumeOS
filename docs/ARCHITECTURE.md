@@ -47,9 +47,11 @@ and counts.
 
 ## Merge rules (`app/warehouse.py`)
 
-- Same job/project = same title + org (case-insensitive). Keep existing
-  IDs. Union bullets; skip duplicate text. Mint `exp.1.N` only for new
-  lines.
+- Same job/project = same title + org, or a close match on both (word
+  overlap, or one title contained in the other). Position on the resume
+  doesn't matter. Keep existing IDs. Union bullets; skip duplicate text.
+  Mint `exp.1.N` only for new lines. Dates aren't compared, so two roles at
+  one company can merge (ISSUES.md B1).
 - New job/project = append with the next `exp.N` / `proj.N`.
 - Skills, links, education details = union. Personal blanks fill from the
   incoming PDF. Existing summary wins.
@@ -79,10 +81,15 @@ line as a new item. That turned 4 jobs into 19. A non-bullet line starts
 a new item only on a **positive header signal**; otherwise it folds onto
 the previous bullet or `location`.
 
-- Experience header: `Title @ Org May 2026 – Aug 2026`
-- Project header: title + link label + tech list, e.g.
-  `My Project § Code Python, PyTorch, AWS`. Resumes without that tech-list
-  format still collapse projects into one item — known limit.
+- Experience header: `Title @ Org May 2026 – Aug 2026`, or
+  `Title | Org May 2026 – Aug 2026` (a single `Dec 2026` also works).
+- Project header: `My Project § Code Python, PyTorch, AWS`, or
+  `My Project | Python, PyTorch, AWS GitHub`. Trailing labels (GitHub, Team
+  project, Merged, PR #19) are stripped, and a wrapped bullet that contains a
+  pipe is not a header: only short comma-separated names count.
+- "Open Source Contributions" is read as more projects.
+
+Resumes with other layouts still collapse into one item (ISSUES.md B2).
 
 ### Skills: match category labels at line start
 
@@ -94,7 +101,9 @@ line.
 ## Persistence
 
 `ProfileStore` writes dataclasses through PyYAML and rebuilds nested
-objects on load. Path is `~/.resume/profile.yaml`.
+objects on load. Path is `~/.resume/profile.yaml`. `ProfileStore.reset()` renames it to a
+timestamped backup rather than deleting it, so `resume reset` can be undone.
+It doesn't need to parse the file, so a damaged one can be reset too.
 
 `ResumePathResolver` accepts `~`, quotes, `file://`, and Windows paths
 under WSL.
@@ -113,8 +122,12 @@ or page text for any other site; JS-only pages ask you to paste. See M5.md.
 - `KeywordMatcher`: JD sections (Requirements / Nice to have / Benefits…)
   → must / nice / keywords, plus either/or groups ("Tableau, Power BI, or
   similar"). Degree lines are skipped.
-- `BulletScorer` / `ResumePlanner`: 3 / 2 / 1 per unique term per item,
-  bullets ranked by their own text; top 3 jobs, 3 projects, 4 bullets.
+- `BulletScorer` / `ResumePlanner`: 3 / 2 / 1 per unique term per item
+  (must / nice / other); top 3 jobs, 3 projects, up to 4 bullets.
+- `choose_bullets` (`planning/selector.py`): picks bullets one at a time. A
+  skill already shown counts a quarter, so variety wins over repetition. A
+  bullet is skipped when the others already contain 70% of its words and all
+  its numbers, because merged resumes often word the same work twice.
 - `SemanticMatcher` (`semantic.py`, optional `[embeddings]` extra): local
   bge-small via fastembed/ONNX. Bullets close in meaning to a JD
   requirement line get up to +2 (a keyword must-have is +3). Ranks only —
@@ -129,9 +142,16 @@ or page text for any other site; JS-only pages ask you to paste. See M5.md.
   bullet's own job/project doesn't back, length cap. `check_rewrite` (AI):
   the same, plus no dropped numbers or job keywords.
 - **Renderer** — data goes to `templates/resume.typ` as JSON (never parsed
-  as markup), Typst's embedded fonts only. Fit loop: font step → drop the
-  lowest-scoring bullet → refill what fits. Output to the Windows Desktop
-  under WSL.
+  as markup), bundled and Typst-embedded fonts only. Every gap in the template is a
+  multiple of one number, so the fit loop can stretch or squeeze the page:
+  largest font that fits → tighten gaps → drop the lowest-scoring bullet →
+  refill what fits → widen gaps to fill the page. Output to the Windows
+  Desktop under WSL.
+- **Display-only grouping:** skills are grouped by `app/skill_groups.py`;
+  `tidy_education()` splits one-line `School | Degree Date` entries, including
+  ones already saved; achievements come from `other_sections["awards"]`,
+  capped at five. None of this changes the warehouse.
+- **Proofreading is optional.** If it can't start, review says so and carries on.
 
 ## M6 — AI rewrite (`app/ai/`)
 
@@ -153,14 +173,17 @@ acronyms, your vocabulary and `~/.resume/dictionary.txt` are never typos.
 Each export also writes `~/.resume/applications/<date_company_role>/`
 (job, reviewed plan, printed data, diff vs warehouse, PDF, meta).
 `resume ls / open / export / status`. Reopen re-reads the saved job against
-today's warehouse; export re-compiles the saved data. See M4.md.
+today's warehouse; export re-compiles the saved data (or copies the saved PDF
+if it predates the current layout). IDs are reused after a reset, so
+`plan.yaml` also stores the titles and edited bullets' source text; reopening
+skips anything that now means different work. See M4.md.
 
 ## Formatting (`app/style.py`)
 
 `ResumeStyle(theme, accent, order)` — layout only, never content. Themes:
-classic (New Computer Modern, small caps), modern (bundled Lato, SIL OFL —
-`templates/fonts/`), compact (Libertinus, tight). Accents: navy, teal,
-burgundy, forest, black. Order: education-first / experience-first. Each
+classic (Libertinus, small caps), modern (bundled Lato, SIL OFL —
+`templates/fonts/`), compact (Libertinus, tight), academic (New Computer
+Modern). Accents: navy, teal, burgundy, forest, black. Order: education-first / experience-first. Each
 theme sets its own font sizes for the fit loop. Chosen in review with
 `style`, remembered in `~/.resume/style.yaml`; `preview` opens the PDF.
 
@@ -173,22 +196,10 @@ LanguageTool's download bar and the AI writer's streamed tokens show up
 inside the current step. **Animation only runs on a real terminal** — tests,
 pipes, CI, and `RESUME_PLAIN=1` get plain ✓ lines.
 
-## Storage — everything under `~/.resume/`
+## Storage
 
-| Path | What |
-|---|---|
-| `profile.yaml` | the warehouse |
-| `config.toml` | `[llm]` provider/model, `[proofread]` engine |
-| `vocab/aliases.yaml` | your extra terms/aliases for matching |
-| `dictionary.txt` | words the proofreader accepts |
-| `style.yaml` | last theme / accent / section order |
-| `applications/<id>/` | every exported resume (M4) |
-| `cache/preview.pdf` | last `preview` from review |
-| `cache/rewrites/` | AI rewrites, keyed on model + bullet + job wording |
-| `cache/languagetool/` | LanguageTool download (grammar extra) |
-| `cache/embeddings/` | embedding model + cached bullet vectors (embeddings extra) |
-
-`RESUME_HOME` moves all of it (tests use this).
+Everything is under `~/.resume/`, and `RESUME_HOME` moves all of it (tests use
+this). [REFERENCE.md](REFERENCE.md#files) lists the files.
 
 ## Decisions (where the code differs from the original spec on purpose)
 
@@ -209,5 +220,6 @@ pipes, CI, and `RESUME_PLAIN=1` get plain ✓ lines.
 `tests/unit/` (import regressions, merge/add, store, CLI, matcher, guard,
 renderer, review, AI writer, proofreader — isolated `RESUME_HOME` via
 `conftest.py`) and `tests/evals/`
-(real postings; warehouse-side checks run against your own warehouse,
-including the spec targets: one page, nothing invented).
+(real postings; warehouse-side checks run against `~/.resume/profile.yaml`,
+including the spec targets: one page, nothing invented). See
+[CONTRIBUTING.md](../CONTRIBUTING.md#tests) for how to read eval failures.

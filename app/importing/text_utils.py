@@ -1,7 +1,7 @@
 import re
 
 _BULLET_PREFIX_RE = re.compile(r"^[•\-\*]\s*")
-_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9])\$?\d[\d,]*(?:\.\d+)?%?\+?")
+_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9])\$?\d+(?:,\d+)*(?:\.\d+)?%?\+?")
 
 
 def is_bullet(line: str) -> bool:

@@ -8,7 +8,8 @@ from app.models import Profile
 from app.paste import read_paste
 from app.paths import ResumePathResolver
 from app.store import ProfileStore
-from app.term import ask, confirm, esc, rule, say, say_err, show, spin
+from app.term import ask, confirm, esc, rule, say, say_err, spin
+from app.term import show as show_layout  # `show` is a command below
 from app.warehouse import ProfileMerger, add_bullet, add_experience, add_project, format_counts
 
 app = typer.Typer(
@@ -142,6 +143,29 @@ def show() -> None:
 
 
 @app.command()
+def reset(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt"),
+) -> None:
+    """Clear the warehouse and start from scratch (keeps a backup and your saved applications)."""
+    store = _store()
+    if not store.exists():
+        say("[dim]Nothing to reset: the warehouse is already empty.[/]")
+        say(cli_ui.next_steps("resume init                           start — import your resumes"))
+        return
+    try:
+        summary = format_counts(store.load())
+    except Exception:  # a broken profile.yaml is a good reason to reset, so don't stop on it
+        summary = "Warehouse: file can't be read"
+    say(f"[bold]{esc(summary)}[/]")
+    say("[dim]This clears every job, project, and bullet. A backup is kept, and so are your saved applications.[/]")
+    if not yes and not confirm("Clear the warehouse and start from scratch?"):
+        say("[yellow]Cancelled.[/] Warehouse unchanged.")
+        raise typer.Exit(code=1)
+    backup = store.reset()
+    say(cli_ui.after_reset(str(backup), str(store._path)))
+
+
+@app.command()
 def check(
     fix: bool = typer.Option(False, "--fix", help="Walk through each issue and fix it in the warehouse"),
 ) -> None:
@@ -197,7 +221,7 @@ def _fix_loop(store: ProfileStore, profile: Profile, reader) -> None:
                 break
             issue = pending[0]
             say("")
-            show(cli_ui.issue_line(issue))
+            show_layout(cli_ui.issue_line(issue))
             for n, sug in enumerate(issue.suggestions[:3], 1):
                 say(f"  [bold]{n}[/] {esc(sug or '(remove)')}")
             choice = ask("fix", default="").strip()
@@ -290,6 +314,7 @@ def open_application(
             plan = matcher.plan(analysis, profile, meaning)
             reviewed = matcher._planner.evaluate(analysis, profile, saved.selected, meaning)
             reviewed.edits, reviewed.rewritten = saved.edits, saved.rewritten
+            reviewed.show_awards = saved.show_awards
             s.detail(f"coverage {reviewed.coverage}")
     for note in notes:
         say(f"[yellow]•[/] {esc(note)}")
@@ -319,10 +344,10 @@ def export_application(
         with Steps() as steps:
             with steps.step("📐", "Re-compiling the saved resume") as s:
                 data = store.load_render_data(app_)
-                if data:
+                if data and "space" in data.get("style", {}):
                     pdf, pages = ResumeRenderer().compile_data(data)
                     s.detail(f"{pages} page(s)")
-                else:  # very old folder without data: copy the PDF as-is
+                else:  # saved before the current layout: copy that PDF so it stays exact
                     pdf, pages = app_.pdf.read_bytes(), 1
                     s.detail("copied the saved PDF")
             with steps.step("💾", "Saving to the Desktop") as s:

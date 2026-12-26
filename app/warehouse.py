@@ -21,7 +21,7 @@ def _tokens(value: str | None) -> set[str]:
     return set(_PUNCT_RE.sub(" ", _norm(value)).split()) - _STOP
 
 
-def _similar(a: str | None, b: str | None, *, min_len: int = 12) -> bool:
+def similar(a: str | None, b: str | None, *, min_len: int = 12) -> bool:
     na, nb = _norm(a), _norm(b)
     if not na or not nb:
         return False
@@ -84,9 +84,9 @@ def _is_garbage_item(item: Item) -> bool:
 def _items_match(existing: Item, incoming: Item) -> bool:
     if _norm(existing.title) == _norm(incoming.title) and _norm(existing.org) == _norm(incoming.org):
         return True
-    if existing.org and incoming.org and _similar(existing.org, incoming.org) and _similar(existing.title, incoming.title):
+    if existing.org and incoming.org and similar(existing.org, incoming.org) and similar(existing.title, incoming.title):
         return True
-    if (not existing.org or not incoming.org) and _similar(existing.title, incoming.title):
+    if (not existing.org or not incoming.org) and similar(existing.title, incoming.title):
         return True
     blob = _norm(f"{incoming.title} {incoming.org or ''}")
     if existing.title and _norm(existing.title) in blob:
@@ -94,7 +94,7 @@ def _items_match(existing: Item, incoming: Item) -> bool:
             return True
     if not incoming.org and existing.org and _norm(existing.org) in _norm(incoming.title):
         head = incoming.title.split("|")[0].split("@")[0]
-        if _similar(existing.title, head):
+        if similar(existing.title, head):
             return True
     return False
 
@@ -293,7 +293,7 @@ class ProfileMerger:
 
     def _find_education(self, entries: list[EducationEntry], incoming: EducationEntry) -> EducationEntry | None:
         for edu in entries:
-            if _similar(edu.school, incoming.school):
+            if similar(edu.school, incoming.school):
                 return edu
         return None
 

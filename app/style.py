@@ -10,20 +10,23 @@ from pathlib import Path
 import yaml
 
 THEMES = {
-    # font, base sizes (fit loop steps down), margins (x, y in inches), heading style, spacing
-    "classic": {"font": "New Computer Modern", "sizes": (10.5, 10.0), "margin": (0.55, 0.45), "heading": "smallcaps", "leading": 0.48},
-    "modern": {"font": "Lato", "sizes": (10.0, 9.5), "margin": (0.6, 0.5), "heading": "caps", "leading": 0.5},
-    "compact": {"font": "Libertinus Serif", "sizes": (10.0, 9.5), "margin": (0.45, 0.38), "heading": "bold", "leading": 0.5},
+    # font; base sizes, largest that fits wins; margins (x, y in inches); heading
+    # style; space: (tightest, normal, roomiest) multiplier on every vertical gap
+    "classic": {"font": "Libertinus Serif", "sizes": (11.0, 10.5, 10.0, 9.5), "margin": (0.65, 0.55), "heading": "smallcaps", "space": (0.3, 1.0, 1.5)},
+    "modern": {"font": "Lato", "sizes": (10.5, 10.0, 9.5, 9.0), "margin": (0.65, 0.55), "heading": "caps", "space": (0.3, 1.0, 1.5)},
+    "compact": {"font": "Libertinus Serif", "sizes": (10.0, 9.5), "margin": (0.5, 0.4), "heading": "bold", "space": (0.3, 0.8, 1.0)},
+    "academic": {"font": "New Computer Modern", "sizes": (10.5, 10.0, 9.5), "margin": (0.6, 0.5), "heading": "smallcaps", "space": (0.3, 1.0, 1.4)},
 }
 ACCENTS = {"navy": "#1f3a5f", "teal": "#0f6b6b", "burgundy": "#7a1f33", "forest": "#2d5a3d", "black": "#222222"}
 ORDERS = {
-    "education-first": ["education", "experience", "projects", "skills"],
-    "experience-first": ["experience", "projects", "skills", "education"],
+    "education-first": ["education", "experience", "projects", "awards", "skills"],
+    "experience-first": ["experience", "projects", "awards", "skills", "education"],
 }
 THEME_BLURBS = {
-    "classic": "serif, small-caps headings — traditional",
+    "classic": "book-style serif, small-caps headings",
     "modern": "Lato sans-serif, spaced uppercase headings",
     "compact": "tighter spacing and margins — fits more",
+    "academic": "the LaTeX look (Computer Modern)",
 }
 
 

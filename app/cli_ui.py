@@ -139,6 +139,7 @@ def home(profile: Profile | None, path: str) -> str:
                 "resume import --merge <pdf>           add another resume",
                 "resume add experience                 type a job",
                 "resume show                           see full bullets",
+                "resume reset                          clear it all and start over (keeps a backup)",
             ),
         ]
     )
@@ -161,6 +162,19 @@ def add_menu() -> str:
 def no_warehouse() -> str:
     return "[bold red]Nothing imported yet.[/]\n\n" + next_steps(
         "resume init                           start — import your resumes",
+    )
+
+
+def after_reset(backup: str, path: str) -> str:
+    return "\n".join(
+        [
+            "[bold green]Done:[/] warehouse cleared.",
+            f"      [dim]backup: {esc(backup)}[/]",
+            f"      [dim]to undo, move it back to {esc(path)}[/]",
+            next_steps(
+                "resume init                           start — import your resumes",
+            ),
+        ]
     )
 
 

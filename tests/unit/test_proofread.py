@@ -60,3 +60,18 @@ def test_repeated_openers_within_one_item():
 def test_apply_fix():
     issue = style_issues("exp.1.1", "Wrote  docs.", current_role=True)[0]
     assert apply_fix(issue.text, issue, issue.suggestions[0]) == "Wrote docs."
+
+
+def test_check_fix_walks_issues_and_saves(_isolated_resume_home, monkeypatch):
+    from typer.testing import CliRunner
+
+    from app.cli import app
+    from app.store import ProfileStore
+
+    monkeypatch.setenv("RESUME_PROOFREAD", "basic")
+    ProfileStore().save(Profile(experiences=[
+        Item(id="exp.1", title="Engineer", bullets=[Bullet(id="exp.1.1", text="Built a depoyment tool.")]),
+    ]))
+    result = CliRunner().invoke(app, ["check", "--fix"], input="1\ny\n")
+    assert result.exit_code == 0, result.exception
+    assert ProfileStore().load().find_bullet("exp.1.1").text == "Built a deployment tool."

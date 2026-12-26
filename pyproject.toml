@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "resumeOS"
 version = "0.1.0"
-description = "Local career warehouse — type resume init to start."
+description = "Turn a job posting into a truthful, tailored, one-page resume PDF, locally."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "typer",

@@ -150,7 +150,7 @@ def test_style_themes_render_one_page_with_their_font(_isolated_resume_home):
     from app.style import ResumeStyle
 
     p = _profile()
-    for theme, font in (("classic", "NewCM"), ("modern", "Lato"), ("compact", "Libertinus")):
+    for theme, font in (("classic", "Libertinus"), ("modern", "Lato"), ("compact", "Libertinus"), ("academic", "NewCM")):
         result = ResumeRenderer().fit(p, _plan(p), style=ResumeStyle(theme, "teal", "experience-first"))
         reader = PdfReader(io.BytesIO(result.pdf))
         page = reader.pages[0]
@@ -182,3 +182,98 @@ def test_review_style_command(_isolated_resume_home):
     assert reviewer.style.describe() == "modern · burgundy · experience-first"
     assert seen == ["modern · burgundy · experience-first"]
     assert load_style() == reviewer.style
+
+
+def test_review_survives_a_proofreader_that_cannot_start(capsys):
+    p = _profile()
+
+    def broken():
+        raise ModuleNotFoundError("No module named 'spellchecker'")
+
+    reviewer = PlanReviewer(p, _plan(p), prompt=lambda *a, **k: "pdf", proofreader=broken)
+    assert reviewer.run() is not None
+    assert "Skipping proofreading" in capsys.readouterr().out
+
+
+def test_short_resume_spreads_out_to_the_roomiest_spacing():
+    p = _profile()
+    result = ResumeRenderer().fit(p, _plan(p))
+    assert result.pages == 1 and not result.dropped
+    assert result.data["style"]["space"] == 1.5
+    # pdf and data describe the same render
+    assert ResumeRenderer().compile_data(result.data)[1] == 1
+
+
+def test_skills_are_grouped_without_losing_any():
+    from app.skill_groups import group_skills
+
+    skills = ["React", "Python", "Docker", "Falconry", "SQL"]
+    groups = {g["name"]: g["skills"] for g in group_skills(skills)}
+    assert groups == {
+        "Languages": ["Python", "SQL"], "Web & Backend": ["React"], "Cloud & Tools": ["Docker"], "Other": ["Falconry"],
+    }
+    unknown = ["Falconry", "Archery", "Python"]
+    assert group_skills(unknown) == [{"name": "Technical", "skills": unknown}]
+
+
+def test_one_line_education_is_split_for_new_and_existing_warehouses():
+    from app.importing.profile_builder import ProfileImporter
+
+    lines = ("State U | BSc, Statistics (Co-op) Expected Apr 2028\nGPA: 3.9/4.0, Dean's List\n"
+             "Coursework: Algorithms, Databases\n")
+    [edu] = ProfileImporter().import_text("Jane Doe\nEducation\n" + lines).education
+    want = ("State U", "BSc, Statistics (Co-op)", "Expected Apr 2028",
+            ["GPA: 3.9/4.0, Dean's List", "Coursework: Algorithms, Databases"])
+    assert (edu.school, edu.degree, edu.dates, edu.details) == want
+
+    old = EducationEntry(school="State U | BSc, Statistics (Co-op) Expected Apr 2028",
+                         degree="GPA: 3.9/4.0, Dean's List Coursework: Algorithms, Databases")
+    p = _profile()
+    p.education = [old]
+    entry = ResumeRenderer().fit(p, _plan(p)).data["sections"][0]["entries"][0]
+    assert (entry["school"], entry["degree"], entry["dates"], entry["details"]) == want
+
+
+# --- achievements ---
+
+def _awards(*lines: str) -> Profile:
+    p = _profile()
+    p.other_sections = {"awards": list(lines)}
+    return p
+
+
+def test_awards_rejoin_wrapped_lines_and_drop_reworded_duplicates():
+    from app.render import award_lines
+
+    p = _awards(
+        "• Best Demo Award, City Hackathon 2026, for a live captions app shown to", "50+ attendees.",
+        "• Best Demo Award, City Hackathon 2026", "• Student Champion Award",
+    )
+    assert award_lines(p) == [
+        "Best Demo Award, City Hackathon 2026, for a live captions app shown to 50+ attendees.",
+        "Student Champion Award",
+    ]
+    assert award_lines(_awards("Dean's List 2024", "Chess Champion 2023")) == ["Dean's List 2024", "Chess Champion 2023"]
+
+
+def test_awards_print_and_can_be_hidden_in_review():
+    p = _awards("• Student Champion Award")
+    text = lambda plan: PdfReader(io.BytesIO(ResumeRenderer().fit(p, plan).pdf)).pages[0].extract_text()
+    assert "Student Champion Award" in text(_plan(p))
+    assert "Student Champion Award" not in text(_review(p, _plan(p), "awards", "pdf"))
+
+
+def test_no_awards_section_without_awards():
+    p = _profile()
+    assert "Achievements" not in PdfReader(io.BytesIO(ResumeRenderer().fit(p, _plan(p)).pdf)).pages[0].extract_text()
+
+
+def test_pdf_bang_builds_despite_proofreading_issues():
+    from app.proofread import Proofreader
+
+    p = _profile()
+    p.experiences[0].bullets[0].text = "Responsible for a depoyment tool."
+    commands = iter(["pdf!"])  # a "build anyway?" prompt would run out of answers
+    reviewer = PlanReviewer(p, _plan(p), prompt=lambda *a, **k: next(commands),
+                            proofreader=lambda: Proofreader(p, engine="basic"))
+    assert reviewer.run() is not None

@@ -1,74 +1,95 @@
-# Resume OS — career warehouse (M1)
+# resumeOS
 
-A local CLI. One warehouse for every job and project you will stand behind.
-Later: paste a job, get a truthful one-page PDF. That half is not built yet.
+Turn a job posting into a truthful, tailored, one-page resume PDF, from your terminal.
 
-## How users run it (no GitHub clone)
+You import your existing resumes once into a local **warehouse**. For each job, resumeOS
+finds what the posting asks for, picks your best-matching bullets, lets you review them, and
+builds a one-page PDF. It selects and rewords what you already wrote. It never invents work.
 
-They do **not** download the repo onto the desktop. They install the `resume`
-command once, then type `resume init`.
+- **Local first.** Your data lives in `~/.resume/`. There is no account or server.
+- **Free.** Matching and layout use no paid APIs. AI rewording is optional and off by default.
+- **Checked.** Every edit and AI rewrite is rejected if it adds a number, or names tech that job
+  or project doesn't back up. See [what the check can't catch](docs/REFERENCE.md#truth-guard).
+
+## Install
+
+Needs Python 3.11 or newer. Not on PyPI yet, so install from GitHub:
 
 ```bash
-# one-time (needs Python 3.11+)
-pipx install resumeos          # after we publish to PyPI (M7)
-
-# until PyPI is up, same idea from the repo URL — still no clone:
 pipx install git+https://github.com/dawhatnow/resumeOS.git
 ```
 
-Then anytime:
+Developed and tested on Linux (WSL2). Other platforms are untested.
+
+## Quick start
 
 ```bash
-resume init
+resume init                          # import a resume PDF, then any others
+resume show                          # check that jobs and projects were split correctly
+resume new https://jobs.lever.co/…   # match a job, review the picks, build the PDF
 ```
 
-That starts the app: pick a resume PDF, optionally merge more (DS, PM, …),
-done. Warehouse lives in `~/.resume/profile.yaml`.
+`resume new` also takes a text file (`resume new ./jd.txt`) or a paste (`resume new -`).
+Greenhouse, Lever, and Ashby links are read through their public APIs. Most other career sites
+work too; if a page needs JavaScript, paste the description instead.
+
+In the review screen, press Enter to build, or:
+
+| Type | Does |
+|---|---|
+| `exp.2.3` | turn that bullet on or off |
+| `edit exp.2.3` | reword a bullet |
+| `add proj.3` / `drop exp.4` | add or remove a job or project |
+| `rewrite` | AI-reword bullets for this job (optional) |
+| `style` / `preview` | change the theme / open the PDF |
+| `?` | every command |
+
+The PDF goes to your Desktop, and a copy is kept in your history:
 
 ```bash
-resume                 # status
-resume show
-resume add experience
+resume ls                            # every resume you've exported
+resume open 1                        # reopen one in review
+resume status 1 applied              # track it
 ```
 
-`pipx` puts `resume` on their PATH in an isolated env. Not a folder on the
-Desktop.
+## Importing: supported resume formats
 
-## Dev (this repo)
+Import reads text PDFs (not scans) whose headings are on one line:
+
+```
+Title @ Company Jan 2023 – Present          Title | Company Jan 2023 – Present
+Project § Code Python, Redis, Docker        Project | Python, Redis, Docker GitHub
+```
+
+Other layouts may merge several jobs into one. Always check `resume show` after importing. You can
+fix entries in `~/.resume/profile.yaml`, add them with `resume add`, or start over with
+`resume reset`, which keeps a backup.
+
+## Optional extras
+
+From a clone of this repo:
 
 ```bash
-source .venv/bin/activate
-pip install -e ".[dev]"
-python scripts/write_sample_pdfs.py
-export RESUME_HOME=/tmp/resume-m1-demo
-resume init samples/swe.pdf
+pip install -e ".[embeddings]"   # also match bullets by meaning (~65 MB model on first use)
+pip install -e ".[grammar]"      # grammar checking with LanguageTool (needs Java 17+, ~260 MB)
 ```
 
-## Make a resume for a job
+For AI rewording, run [Ollama](https://ollama.com) locally, or set up Groq, Gemini, or OpenRouter in
+`~/.resume/config.toml`. Cloud providers receive the bullets you send them. See
+[AI providers](docs/REFERENCE.md#ai-providers).
 
-Warehouse must already exist (`resume init`).
+## Documentation
 
-```bash
-resume new https://jobs.lever.co/acme/…      # Greenhouse, Lever, Ashby, most career sites
-resume new ./jd.txt
-resume new -                                  # paste, then Enter
-resume new <job> --rewrite                    # AI-tailor bullets (truth-checked; see M6.md)
-```
+| Document | For |
+|---|---|
+| [docs/REFERENCE.md](docs/REFERENCE.md) | every command, setting, environment variable, and file |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how it works and why |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | development setup and tests |
+| [ISSUES.md](ISSUES.md) | known bugs and backlog |
+| [docs/milestones/](docs/milestones/) | technical notes per milestone |
 
-Shows what the job asks for and your best-matching bullets, then **review**
-(toggle / edit / `rewrite` / `check` / `style` / `preview`) and a one-page
-PDF on your Desktop. Nothing reaches the PDF that your warehouse doesn't back.
+## Status
 
-```bash
-resume ls                # every resume you've made
-resume open 1            # back into review for that job
-resume export 1          # that PDF onto the Desktop again
-resume status 1 applied  # track it
-resume check --fix       # proofread the warehouse
-```
-
-Optional extras: `pip install -e ".[grammar]"` (LanguageTool, needs Java),
-`".[embeddings]"` (meaning-based matching). AI provider: `~/.resume/config.toml`.
-
-Technical guides: `docs/milestones/` and `docs/ARCHITECTURE.md`.
-Tests: `pytest` (unit + evals), `pytest -m network` (live job boards).
+Milestones M1–M6 are done: import, matching, review and PDF, history, job boards, AI rewording.
+M7, publishing to PyPI, is next. No license has been chosen yet
+([ISSUES.md](ISSUES.md#d1-choose-and-add-a-license)).

@@ -102,3 +102,15 @@ def test_bullet_tech_tagged_from_vocabulary():
     profile = _profile()
     billing_bullet = profile.experiences[0].bullets[1]
     assert "PostgreSQL" in billing_bullet.tech
+
+
+def test_degree_ending_in_a_word_before_the_year_is_kept_whole():
+    text = "Jane Doe\nEducation\nState University\nBachelor of Science in Computer Science 2020\n"
+    [edu] = ProfileImporter().import_text(text).education
+    assert (edu.degree, edu.dates) == ("Bachelor of Science in Computer Science", "2020")
+
+
+def test_number_before_a_comma_has_no_trailing_comma():
+    from app.importing.text_utils import extract_numbers
+
+    assert extract_numbers("In 2026, served 10,000+ users, 85.5% faster, for $1,200.") == ["2026", "10,000+", "85.5%", "$1,200"]

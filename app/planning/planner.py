@@ -36,7 +36,7 @@ class ResumePlanner:
         excluded = [item.id for item in profile.all_items() if item.id not in selected_ids]
         scores = {}
         for item in profile.all_items():
-            best = sorted(item.bullets, key=scorer.score_bullet, reverse=True)[: self._budget["bullets_per_item"]]
+            best = scorer.choose(item.bullets, self._budget["bullets_per_item"])
             scores[item.id] = scorer.score_item(item, best)
         covered = self._covered_keys(profile, selected, scorer)
         bullet_scores = {b.id: scorer.score_bullet(b) for item in profile.all_items() for b in item.bullets}
@@ -62,8 +62,7 @@ class ResumePlanner:
         scores: dict[str, float] = {}
         per = self._budget["bullets_per_item"]
         for item in items:
-            # sorted() is stable: equal scores keep warehouse order.
-            chosen = sorted(item.bullets, key=scorer.score_bullet, reverse=True)[:per]
+            chosen = scorer.choose(item.bullets, per)
             item_score = scorer.score_item(item, chosen)
             hits = [scorer.display(k) for k in scorer.item_terms(item, chosen)]
             reason = f"matches: {', '.join(hits)}" if hits else "best available overlap"

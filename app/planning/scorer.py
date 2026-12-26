@@ -1,5 +1,6 @@
 from app.analyzing.terms import TermIndex
 from app.models import Bullet, Item, JobAnalysis
+from app.planning.selector import choose_bullets
 
 MUST_WEIGHT = 3.0
 NICE_WEIGHT = 2.0
@@ -7,6 +8,9 @@ KEYWORD_WEIGHT = 1.0
 # Per chosen bullet that hits anything; breaks ties toward items with more
 # relevant evidence without rewarding sheer bullet count.
 EVIDENCE_BONUS = 0.5
+# When choosing bullets, a skill an earlier bullet already shows counts this much:
+# low enough that one new must-have beats two or three already shown.
+SHOWN_FACTOR = 0.25
 # Item-level weight on the average meaning bonus (0–2 per bullet).
 SEMANTIC_ITEM_WEIGHT = 1.5
 
@@ -35,6 +39,17 @@ class BulletScorer:
     def score_bullet(self, bullet: Bullet) -> float:
         keyword = sum(self._weights[k] for k in self.bullet_terms(bullet))
         return keyword + self._semantic.get(bullet.id, (0.0, ""))[0]
+
+    def choose(self, bullets: list[Bullet], limit: int) -> list[Bullet]:
+        """The bullets to print: high-scoring, not repeating each other, and
+        leaning toward skills the ones already chosen don't show."""
+
+        def gain(bullet: Bullet, chosen: list[Bullet]) -> float:
+            shown = {k for c in chosen for k in self.bullet_terms(c)}
+            keyword = sum(self._weights[k] * (SHOWN_FACTOR if k in shown else 1) for k in self.bullet_terms(bullet))
+            return keyword + self._semantic.get(bullet.id, (0.0, ""))[0]
+
+        return choose_bullets(bullets, limit, gain)
 
     def closest_line(self, bullets: list[Bullet]) -> str:
         """The JD line the most on-topic of these bullets is closest to."""

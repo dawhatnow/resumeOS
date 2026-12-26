@@ -124,6 +124,7 @@ class ResumePlan:
     edits: dict[str, str] = field(default_factory=dict)
     rewritten: list[str] = field(default_factory=list)  # ids whose edit came from the AI writer
     semantic: bool = False  # meaning-based scoring was used
+    show_awards: bool = True  # print the Achievements section
 
     @property
     def coverage(self) -> str:
